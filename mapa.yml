@@ -1,0 +1,87 @@
+schema_name: Rutes i cims
+schema_description: Mapa vectorial amb la dificultat dels camins (sac_scale), per a paquets sense connexio
+attribution: <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap</a>
+args:
+  pbf: {description: fitxer, default: f.osm.pbf}
+sources:
+  osm: {type: osm, local_path: '${ args.pbf }'}
+  mar: {type: shapefile, local_path: aigua.zip}
+definitions:
+  attributes:
+  - &name {key: name, tag_value: name}
+  - &name_ca {key: 'name:ca', tag_value: 'name:ca'}
+  - &name_de {key: 'name:de', tag_value: 'name:de'}
+  - &ele {key: ele, tag_value: ele}
+layers:
+- id: landcover
+  tile_post_process: {merge_polygons: {min_area: 4}}
+  features:
+  - {source: osm, geometry: polygon, min_zoom: 8, min_size: 3, include_when: {natural: [wood], landuse: [forest]}, attributes: [{key: class, value: wood}]}
+  - {source: osm, geometry: polygon, min_zoom: 7, min_size: 2, include_when: {natural: [glacier]}, attributes: [{key: class, value: ice}]}
+  - {source: osm, geometry: polygon, min_zoom: 10, min_size: 3, include_when: {natural: [scree, bare_rock, rock, shingle]}, attributes: [{key: class, value: rock}]}
+  - {source: osm, geometry: polygon, min_zoom: 11, min_size: 4, include_when: {natural: [grassland, heath, scrub, fell], landuse: [meadow]}, attributes: [{key: class, value: grass}]}
+  - {source: osm, geometry: polygon, min_zoom: 11, min_size: 3, include_when: {natural: [sand]}, attributes: [{key: class, value: sand}]}
+  - {source: osm, geometry: polygon, min_zoom: 11, min_size: 3, include_when: {natural: [wetland]}, attributes: [{key: class, value: wetland}]}
+- id: landuse
+  tile_post_process: {merge_polygons: {min_area: 4}}
+  features:
+  - {source: osm, geometry: polygon, min_zoom: 9, min_size: 3, include_when: {landuse: [residential, commercial, industrial, retail]}, attributes: [{key: class, value: residential}]}
+- id: park
+  features:
+  - {source: osm, geometry: polygon, min_zoom: 8, min_size: 8, include_when: {leisure: [nature_reserve], boundary: [national_park]}, attributes: [*name]}
+- id: water
+  features:
+  - {source: mar, geometry: polygon, min_zoom: 5, attributes: [{key: class, value: ocean}]}
+  - {source: osm, geometry: polygon, min_zoom: 6, min_size: 1.5, include_when: {natural: [water], waterway: [riverbank], landuse: [reservoir]}, attributes: [{key: class, value: lake}]}
+- id: water_name
+  features:
+  - {source: osm, geometry: polygon_point_on_surface, min_zoom: 10, include_when: {__all__: [{natural: [water], landuse: [reservoir]}, {name: __any__}]}, exclude_when: {water: [river, canal, stream]}, attributes: [*name, *name_ca]}
+- id: waterway
+  tile_post_process: {merge_line_strings: {min_length: 1, tolerance: 0.2, buffer: 4}}
+  features:
+  - {source: osm, geometry: line, min_zoom: 8, include_when: {waterway: [river, canal]}, attributes: [{key: class, value: river}]}
+  - {source: osm, geometry: line, min_zoom: 12, include_when: {waterway: [stream]}, attributes: [{key: class, value: stream}]}
+- id: transportation
+  tile_post_process: {merge_line_strings: {min_length: 1, tolerance: 0.2, buffer: 4}}
+  features:
+  - {source: osm, geometry: line, min_zoom: 5, include_when: {highway: [motorway, motorway_link]}, attributes: [{key: class, value: motorway}]}
+  - {source: osm, geometry: line, min_zoom: 7, include_when: {highway: [trunk, trunk_link]}, attributes: [{key: class, value: trunk}]}
+  - {source: osm, geometry: line, min_zoom: 7, include_when: {highway: [primary, primary_link]}, attributes: [{key: class, value: primary}]}
+  - {source: osm, geometry: line, min_zoom: 9, include_when: {highway: [secondary, secondary_link]}, attributes: [{key: class, value: secondary}]}
+  - {source: osm, geometry: line, min_zoom: 10, include_when: {highway: [tertiary, tertiary_link]}, attributes: [{key: class, value: tertiary}]}
+  - {source: osm, geometry: line, min_zoom: 11, include_when: {highway: [unclassified, road]}, attributes: [{key: class, value: minor}]}
+  - {source: osm, geometry: line, min_zoom: 12, include_when: {highway: [residential, living_street, pedestrian]}, attributes: [{key: class, value: minor}]}
+  - {source: osm, geometry: line, min_zoom: 13, include_when: {highway: [service]}, exclude_when: {service: [driveway, parking_aisle, drive-through]}, attributes: [{key: class, value: service}]}
+  - {source: osm, geometry: line, min_zoom: 9, include_when: {railway: [rail, narrow_gauge, light_rail, funicular]}, exclude_when: {service: __any__}, attributes: [{key: class, value: rail}]}
+  - {source: osm, geometry: line, min_zoom: 11, include_when: {aerialway: [cable_car, gondola, chair_lift, mixed_lift, drag_lift]}, attributes: [{key: class, value: aerialway}]}
+- id: transportation_name
+  tile_post_process: {merge_line_strings: {min_length: 8, tolerance: 0.2, buffer: 4}}
+  features:
+  - {source: osm, geometry: line, min_zoom: 11, include_when: {__all__: [{highway: [motorway, trunk, primary, secondary, tertiary]}, {ref: __any__}]}, attributes: [{key: name, tag_value: ref}]}
+- id: trail
+  tile_post_process: {merge_line_strings: {min_length: 0.5, tolerance: 0.1, buffer: 4}}
+  features:
+  - {source: osm, geometry: line, min_zoom: 10, include_when: {__all__: [{highway: [path, footway, bridleway, steps, track, cycleway]}, {sac_scale: __any__}]}, exclude_when: {access: [private]}, attributes: [{key: highway, tag_value: highway}, {key: sac_scale, tag_value: sac_scale}, {key: trail_visibility, tag_value: trail_visibility, min_zoom: 13}, {key: name, tag_value: name, min_zoom: 13}]}
+  - {source: osm, geometry: line, min_zoom: 11, include_when: {highway: [via_ferrata]}, attributes: [{key: highway, value: via_ferrata}]}
+  - {source: osm, geometry: line, min_zoom: 11, include_when: {highway: [path, bridleway]}, exclude_when: {__any__: [{sac_scale: __any__}, {access: [private]}]}, attributes: [{key: highway, value: path}]}
+  - {source: osm, geometry: line, min_zoom: 12, include_when: {highway: [footway, steps, cycleway]}, exclude_when: {__any__: [{sac_scale: __any__}, {access: [private]}, {footway: [sidewalk, crossing]}]}, attributes: [{key: highway, value: footway}]}
+  - {source: osm, geometry: line, min_zoom: 11, include_when: {highway: [track]}, exclude_when: {__any__: [{sac_scale: __any__}, {access: [private]}]}, attributes: [{key: highway, value: track}]}
+- id: cliff
+  features:
+  - {source: osm, geometry: line, min_zoom: 12, include_when: {natural: [cliff]}, attributes: []}
+- id: boundary
+  tile_post_process: {merge_line_strings: {min_length: 1, tolerance: 0.2, buffer: 4}}
+  features:
+  - {source: osm, geometry: line, min_zoom: 5, include_when: {__all__: [{boundary: administrative}, {admin_level: ['2']}]}, exclude_when: {maritime: ['yes']}, attributes: [{key: admin_level, value: 2, type: integer}]}
+- id: peak
+  features:
+  - {source: osm, geometry: point, min_zoom: 10, include_when: {__all__: [{natural: [peak, volcano]}, {name: __any__}, {ele: __any__}]}, attributes: [*name, *name_ca, *name_de, *ele, {key: class, value: peak}]}
+  - {source: osm, geometry: point, min_zoom: 12, include_when: {__all__: [{__any__: [{natural: [saddle]}, {mountain_pass: 'yes'}]}, {name: __any__}]}, attributes: [*name, *name_ca, *name_de, *ele, {key: class, value: saddle}]}
+  - {source: osm, geometry: point, min_zoom: 11, include_when: {tourism: [alpine_hut, wilderness_hut]}, attributes: [*name, *ele, {key: class, value: hut}]}
+  - {source: osm, geometry: polygon_centroid, min_zoom: 11, include_when: {tourism: [alpine_hut, wilderness_hut]}, attributes: [*name, *ele, {key: class, value: hut}]}
+- id: place
+  features:
+  - {source: osm, geometry: point, min_zoom: 5, include_when: {place: city}, attributes: [*name, *name_ca, {key: class, value: city}]}
+  - {source: osm, geometry: point, min_zoom: 8, include_when: {place: town}, attributes: [*name, *name_ca, {key: class, value: town}]}
+  - {source: osm, geometry: point, min_zoom: 10, include_when: {place: village}, attributes: [*name, *name_ca, {key: class, value: village}]}
+  - {source: osm, geometry: point, min_zoom: 12, include_when: {place: [hamlet, suburb, isolated_dwelling]}, attributes: [*name, *name_ca, {key: class, value: hamlet}]}

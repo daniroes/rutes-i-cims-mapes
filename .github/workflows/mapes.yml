@@ -1,0 +1,64 @@
+name: Mapes
+on:
+  schedule:   # el dia 3 de cada mes, de matinada (hora UTC)
+    - cron: '23 2 3 * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['fes.sh', 'filtra.sh', 'empaqueta.py', 'mapa.yml', '.github/workflows/mapes.yml']
+permissions:
+  contents: write   # per apuntar cada mapa a historial.csv
+  pages: write
+  id-token: write
+concurrency:
+  group: mapes
+jobs:
+  fes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v7
+      # si encara no hi ha els programes, no fa res
+      - id: hi
+        run: '[ -f fes.sh ] && echo "si=1" >> "$GITHUB_OUTPUT" || echo "Encara falta fes.sh"'
+      - name: Eines
+        if: steps.hi.outputs.si
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq osmium-tool
+          J="${JAVA_HOME_25_X64:-}"
+          if [ ! -x "$J/bin/java" ]; then
+            J="$RUNNER_TEMP/jre"; mkdir -p "$J"
+            curl -fsSL --retry 5 -o "$RUNNER_TEMP/jre.tgz" "https://api.adoptium.net/v3/binary/latest/25/ga/linux/x64/jre/hotspot/normal/eclipse"
+            tar xzf "$RUNNER_TEMP/jre.tgz" -C "$J" --strip-components=1
+          fi
+          "$J/bin/java" -version; echo "JAVA=$J/bin/java" >> "$GITHUB_ENV"
+      - name: Mapes
+        if: steps.hi.outputs.si
+        env:
+          TREBALL: ${{ runner.temp }}/treball
+          MEM: 10g
+        run: |
+          df -h / | tail -1
+          bash fes.sh
+      - if: steps.hi.outputs.si
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+          retention-days: 1
+      - if: steps.hi.outputs.si
+        uses: actions/deploy-pages@v5
+      # un registre de cada mapa publicat; també evita que GitHub aturi el programa per falta d'activitat
+      - if: steps.hi.outputs.si
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # primer es posa al dia: mentre es feien els mapes pot haver-hi hagut canvis
+          for k in 1 2 3; do
+            git fetch -q origin main && git checkout -q -f -B main FETCH_HEAD
+            [ -f historial.csv ] || echo "publicada,dades,catalunya_mb,pirineus_mb,alps_mb,dolomites_mb" > historial.csv
+            python3 -c "import json,time; j=json.load(open('site/mapes.json')); print(time.strftime('%Y-%m-%d'), j['data'], *[round(j['L'][k]['bytes']/1e6) for k in ('catalunya','pirineus','alps','dolomites')], sep=',')" >> historial.csv
+            git add historial.csv; git commit -q -m "Mapes del $(date -u +%F)"
+            git push -q origin main && exit 0; sleep 10
+          done
+          exit 1

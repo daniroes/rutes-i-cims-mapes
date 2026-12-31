@@ -1,7 +1,7 @@
 #!/bin/bash
 # Mapa i camins d'OpenStreetMap per a «Rutes i cims»: Catalunya, Pirineus i Alps, amb la dificultat dels camins.
 # Baixa els extractes de Geofabrik, en fa trossos vectorials amb Planetiler i els deixa a site/, partits en peces de 6 MB.
-# Només el mapa: el relleu no canvia i ja és al mòbil.
+# El relleu ja és al mòbil: només si Mapterhorn en publica un de nou, relleu.py hi afegeix els trossos que han canviat.
 set -eo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"; T="${TREBALL:-$AQUI/treball}"; S="${SITE:-$AQUI/site}"; MEM="${MEM:-10g}"; JAVA="${JAVA:-java}"; GF=https://download.geofabrik.de/europe
 WEB=https://daniroes.github.io/rutes-i-cims-mapes; mkdir -p "$T"; rm -rf "$S"; mkdir -p "$S"; cd "$T"; cp "$AQUI/mapa.yml" .
@@ -25,4 +25,7 @@ mapa pirineus Pirineus pir.pbf -2.1,41.9,3.4,43.4 - -2.1,41.9,3.4,43.4
 mapa alps Alps alps.pbf 5,43.4,16.6,48.3 "$AQUI/alps.geojson" 5.0,43.4,16.77,48.41
 mapa dolomites 'Dolomites i Tarvisio' alps.pbf 11.95,46.0,14.65,47.05 - 11.95,46.0,14.65,47.05
 # si alguna zona ha sortit molt més petita que la d'abans, alguna cosa ha fallat: no es publica
-python3 "$AQUI/empaqueta.py" --tanca "$S" "$DATA" "$WEB/mapes.json"; touch "$S/.nojekyll"; diu "tot fet: $(du -sm "$S" | cut -f1) MB"
+python3 "$AQUI/empaqueta.py" --tanca "$S" "$DATA" "$WEB/mapes.json"; touch "$S/.nojekyll"
+# si el relleu falla, els mapes es publiquen igualment
+rm -f ./*.pbf; python3 -m pip install -q --break-system-packages pmtiles numpy pillow || true; python3 "$AQUI/relleu.py" "$S" "$T" "$WEB" || diu "sense relleu"
+diu "tot fet: $(du -sm "$S" | cut -f1) MB"
